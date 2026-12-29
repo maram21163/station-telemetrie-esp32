@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Station de télémétrie environnementale</title>
+<meta name="description" content="Suivi en temps réel de la température, de l'humidité, de la lumière, de la pression et de la qualité de l'air avec un ESP32." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23fff4e8' stroke='%23f08a6c' stroke-width='1.5'/%3E%3Ccircle cx='12' cy='12' r='4' fill='%23f2c14e'/%3E%3C/svg%3E">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="style.css" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" id="logoMark">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="brand-text">
+        <div class="eyebrow">PROJET IoT · ESP32</div>
+        <h1>Station de télémétrie environnementale</h1>
+      </div>
+    </div>
+
+    <div class="status-cluster">
+      <button class="pause-btn" id="pauseBtn" aria-pressed="false">
+        <svg viewBox="0 0 24 24" id="pauseIcon"><path d="M8 5v14M16 5v14" stroke-width="2.4" stroke-linecap="round"/></svg>
+        <span id="pauseLabel">Pause</span>
+      </button>
+      <div class="conn" id="connStatus">
+        <span class="dot"></span>
+        <span class="conn-label" id="connLabel">Connexion…</span>
+      </div>
+      <div class="clock" id="date">— — —</div>
+    </div>
+  </header>
+
+  <section class="system-status" id="systemStatus">
+    <div class="sys-tile">
+      <span class="sys-label">État</span>
+      <span class="sys-value" id="sysOverall"><span class="badge-dot"></span>Opérationnel</span>
+    </div>
+    <div class="sys-tile">
+      <span class="sys-label">Temps de fonctionnement</span>
+      <span class="sys-value num" id="sysUptime">00:00:00</span>
+    </div>
+    <div class="sys-tile">
+      <span class="sys-label">Dernière mesure</span>
+      <span class="sys-value num" id="sysLastSync">—</span>
+    </div>
+    <div class="sys-tile">
+      <span class="sys-label">Source</span>
+      <span class="sys-value" id="sysSource">—</span>
+    </div>
+    <div class="sys-tile">
+      <span class="sys-label">Capteurs actifs</span>
+      <span class="sys-value num" id="sysSensors">0 / 5</span>
+    </div>
+  </section>
+
+  <p class="pipeline" id="pipeline">
+    <span class="hand">Flux de données :</span>
+    <b>DHT22 · BMP280 · BH1750 · MQ-135</b><span class="sep">›</span><b>ESP32</b> toutes les 3 s<span class="sep">›</span>Wi-Fi <code>POST /data</code><span class="sep">›</span><b>Flask</b> <code>GET /latest</code><span class="sep">›</span>tableau de bord (rafraîchi toutes les 2 s)
+  </p>
+
+  <div class="alert-banner" id="alertBanner" hidden>
+    <span class="alert-dot"></span>
+    <span id="alertText"></span>
+    <button id="alertDismiss" aria-label="Fermer l'alerte">✕</button>
+  </div>
+
+  <main>
+    <section class="grid" id="grid">
+      <!-- cartes créées par script.js -->
+    </section>
+
+    <section class="overview">
+      <div class="overview-head">
+        <h2>Vue d'ensemble des capteurs</h2>
+        <span class="overview-note">valeurs normalisées sur la plage de mesure de chaque capteur</span>
+      </div>
+      <div class="overview-chart-wrap">
+        <canvas id="overviewChart"></canvas>
+      </div>
+    </section>
+
+    <section class="detail" id="detail" aria-hidden="true">
+      <div class="detail-head">
+        <div>
+          <div class="eyebrow" id="detailEyebrow">Capteur</div>
+          <h2 id="detailTitle">—</h2>
+        </div>
+        <div class="detail-actions">
+          <button class="export-btn" id="exportCsv">Exporter en CSV</button>
+          <button class="close-btn" id="closeDetail" aria-label="Fermer le détail">✕</button>
+        </div>
+      </div>
+
+      <div class="detail-body">
+        <div class="chart-col">
+          <div class="range-tabs" id="rangeTabs">
+            <button class="range-tab active" data-range="1h">1 h</button>
+            <button class="range-tab" data-range="24h">24 h</button>
+            <button class="range-tab" data-range="7d">7 j</button>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="historyChart"></canvas>
+          </div>
+        </div>
+        <div class="stat-rail">
+          <div class="stat"><span class="stat-label">Actuel</span><span class="stat-value" id="statCurrent">—</span></div>
+          <div class="stat"><span class="stat-label">Minimum</span><span class="stat-value" id="statMin">—</span></div>
+          <div class="stat"><span class="stat-label">Maximum</span><span class="stat-value" id="statMax">—</span></div>
+          <div class="stat"><span class="stat-label">Moyenne</span><span class="stat-value" id="statAvg">—</span></div>
+          <div class="stat forecast">
+            <span class="stat-label" id="statForecastLabel">Prévision</span>
+            <span class="stat-value" id="statForecast">—</span>
+            <span class="stat-sub" id="statForecastSub">tendance linéaire</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>ESP32 (Arduino C++) · Python Flask · JavaScript &amp; Chart.js</span>
+    <span id="footerNote">Mise à jour toutes les 2 s</span>
+  </footer>
+
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
